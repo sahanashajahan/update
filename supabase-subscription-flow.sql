@@ -1,98 +1,10 @@
--- Align access and activation with the existing app_settings and
--- subscription_plan_requests schemas. Run once in the Supabase SQL Editor.
-
-insert into storage.buckets (id, name, public)
-values ('stitchora-assets', 'stitchora-assets', true)
-on conflict (id) do update set public = true;
-
-insert into storage.buckets
-  (id, name, public, file_size_limit, allowed_mime_types)
-values (
-  'subscription-payment-qr',
-  'subscription-payment-qr',
-  true,
-  5242880,
-  array['image/png', 'image/jpeg', 'image/webp']::text[]
-)
-on conflict (id) do update set public = true;
-
+-- Align subscription request access and activation with the existing schemas.
+-- Run once in the Supabase SQL Editor.
 drop policy if exists "Super admins upload subscription QR assets" on storage.objects;
-create policy "Super admins upload subscription QR assets"
-on storage.objects
-for insert to authenticated
-with check (
-  bucket_id in ('stitchora-assets', 'subscription-payment-qr')
-  and (storage.foldername(name))[1] = 'admin'
-  and exists (
-    select 1
-    from public.profiles p
-    where p.id = auth.uid() and p.is_super_admin = true
-  )
-);
-
 drop policy if exists "Super admins delete subscription QR assets" on storage.objects;
-create policy "Super admins delete subscription QR assets"
-on storage.objects
-for delete to authenticated
-using (
-  bucket_id in ('stitchora-assets', 'subscription-payment-qr')
-  and (storage.foldername(name))[1] = 'admin'
-  and exists (
-    select 1
-    from public.profiles p
-    where p.id = auth.uid() and p.is_super_admin = true
-  )
-);
-
-alter table public.app_settings enable row level security;
-grant select, insert, update on public.app_settings to authenticated;
-
 drop policy if exists "Users read subscription UPI QR setting" on public.app_settings;
-create policy "Users read subscription UPI QR setting"
-on public.app_settings
-for select to authenticated
-using (
-  "key" = 'super_admin_upi_qr'
-  or exists (
-    select 1
-    from public.profiles p
-    where p.id = auth.uid() and p.is_super_admin = true
-  )
-);
-
 drop policy if exists "Super admins insert subscription UPI QR setting" on public.app_settings;
-create policy "Super admins insert subscription UPI QR setting"
-on public.app_settings
-for insert to authenticated
-with check (
-  "key" = 'super_admin_upi_qr'
-  and exists (
-    select 1
-    from public.profiles p
-    where p.id = auth.uid() and p.is_super_admin = true
-  )
-);
-
 drop policy if exists "Super admins update subscription UPI QR setting" on public.app_settings;
-create policy "Super admins update subscription UPI QR setting"
-on public.app_settings
-for update to authenticated
-using (
-  "key" = 'super_admin_upi_qr'
-  and exists (
-    select 1
-    from public.profiles p
-    where p.id = auth.uid() and p.is_super_admin = true
-  )
-)
-with check (
-  "key" = 'super_admin_upi_qr'
-  and exists (
-    select 1
-    from public.profiles p
-    where p.id = auth.uid() and p.is_super_admin = true
-  )
-);
 
 alter table public.subscription_plan_requests enable row level security;
 grant select, insert, update on public.subscription_plan_requests to authenticated;

@@ -63,27 +63,6 @@ const Utils = {
     return lookbookUrl ? `${text.trimEnd()}\n\nExplore Our Collections: ${lookbookUrl}` : text;
   },
 
-  buildUpiPaymentUrl(balance, upiId, boutiqueName) {
-    const amount = Number(balance);
-    const payeeId = String(upiId || '').trim();
-    if (!Number.isFinite(amount) || amount <= 0 || !payeeId) return '';
-
-    const payeeName = String(boutiqueName || '').trim() || 'Boutique';
-    const params = new URLSearchParams({
-      pa: payeeId,
-      pn: payeeName,
-      am: amount.toFixed(2),
-      cu: 'INR'
-    });
-    return `upi://pay?${params.toString()}`;
-  },
-
-  appendUpiPaymentLink(message, balance, upiId, boutiqueName) {
-    const upiUrl = this.buildUpiPaymentUrl(balance, upiId, boutiqueName);
-    const text = String(message ?? '');
-    return upiUrl ? `${text.trimEnd()}\n\nPay Now: ${upiUrl}` : text;
-  },
-
   openWhatsApp(phone, message) {
     const cleanPhone = this.cleanPhoneForWhatsApp(phone);
     if (!cleanPhone) {

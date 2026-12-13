@@ -320,7 +320,6 @@ const App = {
               ` : actionItems.map(item => {
                 const overdue = Utils.isOverdue(item.delivery_date, item.status);
                 const cust = item.orders?.customers;
-                const parentOrder = this.cache.orders.find(o => o.id === item.order_id);
                 return `
                   <tr>
                     <td>
@@ -342,7 +341,6 @@ const App = {
                     </td>
                     <td>
                       ${this.whatsAppReminderAction(item)}
-                      ${this.pendingPaymentQrAction(parentOrder)}
                     </td>
                   </tr>
                 `;
@@ -716,7 +714,6 @@ const App = {
                     <td style="display:flex; flex-direction:column; gap:6px;">
                       ${this.whatsAppReminderAction(item)}
                       ${Auth.can('can_record_payments') && Number(parentOrder?.balance_amount || 0) > 0 ? `<button class="btn btn-secondary btn-sm" onclick="App.openPaymentModal('${parentOrder.id}')">₹ Payment</button>` : ''}
-                      ${this.pendingPaymentQrAction(parentOrder)}
                     </td>
                   </tr>
                 `;
@@ -961,16 +958,8 @@ const App = {
     }
     if (pendingBalance > 0) {
       msg += ` There is a pending balance of ${Utils.formatCurrency(pendingBalance, sym)}.`;
-      msg += Auth.state.boutique.payment_qr_url
-        ? ' Please use our UPI QR code to complete the payment; I will share it with you separately.'
-        : ' Please contact us to arrange payment.';
+      msg += ' Please contact us to arrange payment.';
     }
-    msg = Utils.appendUpiPaymentLink(
-      msg,
-      pendingBalance,
-      Auth.state.boutique.upi_id,
-      bName
-    );
     msg = Utils.appendLookbookLink(
       msg,
       Auth.state.boutique.lookbook_url || Auth.state.boutique.lookbook_link
@@ -993,70 +982,6 @@ const App = {
     } catch (err) {
       whatsappWindow?.close();
       Utils.toast(err.message || 'Could not send WhatsApp reminder', 'error');
-    }
-  },
-
-  pendingPaymentQrAction(order) {
-    if (!Auth.can('can_view_payments') || Number(order?.balance_amount || 0) <= 0) return '';
-
-    const hasQr = Boolean(Auth.state.boutique?.payment_qr_url);
-    if (!hasQr && Auth.state.member?.role !== 'owner') return '';
-    const action = hasQr ? 'App.openPaymentQr()' : "App.navigate('subscription')";
-    const label = hasQr ? 'View / Download QR' : 'Set Up Payment QR';
-    return `<button class="btn btn-secondary btn-sm" onclick="${action}">${label}</button>`;
-  },
-
-  openPaymentQr() {
-    if (!Auth.can('can_view_payments')) {
-      Utils.toast('You do not have permission to view payment details.', 'error');
-      return;
-    }
-
-    const qrUrl = Auth.state.boutique?.payment_qr_url;
-    if (!qrUrl) {
-      Utils.toast('Add your payment QR code in Subscription Plans & Boutique Profile first.', 'info');
-      return this.navigate('subscription');
-    }
-
-    this.openModal('Payment QR Code', `
-      <div class="payment-qr-modal">
-        <img class="payment-qr-preview" src="${this.esc(qrUrl)}" alt="Boutique payment QR code" />
-        <p class="text-sm text-muted">Save or share this QR code with the customer to collect their pending balance.</p>
-        <div class="payment-qr-buttons">
-          <button type="button" class="btn btn-primary" onclick="App.downloadPaymentQr()">Download QR</button>
-          <a class="btn btn-secondary" href="${this.esc(qrUrl)}" target="_blank" rel="noopener noreferrer">Open Image</a>
-        </div>
-      </div>
-    `);
-  },
-
-  async downloadPaymentQr() {
-    if (!Auth.can('can_view_payments')) {
-      Utils.toast('You do not have permission to download payment details.', 'error');
-      return;
-    }
-
-    const qrUrl = Auth.state.boutique?.payment_qr_url;
-    if (!qrUrl) {
-      Utils.toast('No payment QR code is saved.', 'error');
-      return;
-    }
-
-    try {
-      const response = await fetch(qrUrl);
-      if (!response.ok) throw new Error(`QR download failed (${response.status}).`);
-      const image = await response.blob();
-      const extension = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }[image.type] || 'png';
-      const objectUrl = URL.createObjectURL(image);
-      const link = document.createElement('a');
-      link.href = objectUrl;
-      link.download = `stitchora-payment-qr.${extension}`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
-    } catch (err) {
-      Utils.toast(err.message || 'Could not download the payment QR code.', 'error');
     }
   },
 
@@ -1103,11 +1028,7 @@ const App = {
                   <td>${Utils.formatCurrency(o.total_amount, sym)}</td>
                   <td>${Utils.formatCurrency(o.paid_amount, sym)}</td>
                   <td><strong>${Utils.formatCurrency(o.balance_amount, sym)}</strong></td>
-                  <td>
-                    ${Number(o.balance_amount || 0) > 0 && Auth.can('can_record_payments') ? `<button class="btn btn-primary btn-sm" onclick="App.openPaymentModal('${o.id}')">+ Record Payment</button>` : ''}
-                    ${this.pendingPaymentQrAction(o)}
-                    ${Number(o.balance_amount || 0) <= 0 ? '—' : ''}
-                  </td>
+                  <td>${Number(o.balance_amount || 0) > 0 && Auth.can('can_record_payments') ? `<button class="btn btn-primary btn-sm" onclick="App.openPaymentModal('${o.id}')">+ Record Payment</button>` : '—'}</td>
                 </tr>
               `).join('')}
             </tbody>

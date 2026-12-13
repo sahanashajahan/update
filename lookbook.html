@@ -54,7 +54,7 @@
       if (lb.boutique_id) {
         const { data: boutique, error: boutiqueError } = await sb
           .from('boutiques')
-          .select('name, whatsapp_number, phone, city, currency_symbol, upi_id')
+          .select('name, whatsapp_number, phone, city, currency_symbol')
           .eq('id', lb.boutique_id)
           .maybeSingle();
 
@@ -70,15 +70,9 @@
       const contactPhone = Utils.cleanPhoneForWhatsApp(b.whatsapp_number)
         ? b.whatsapp_number
         : b.phone;
-      const pendingBalance = Number(lb.pending_balance || 0);
       const lookbookUrl = window.location.href;
       const contactMessage = Utils.appendLookbookLink(
-        Utils.appendUpiPaymentLink(
-          `Hi ${b.name || ''}, I saw your lookbook "${lb.title}" and would like to inquire about a design.`,
-          pendingBalance,
-          b.upi_id,
-          b.name
-        ),
+        `Hi ${b.name || ''}, I saw your lookbook "${lb.title}" and would like to inquire about a design.`,
         lookbookUrl
       );
       const cleanContactPhone = Utils.cleanPhoneForWhatsApp(contactPhone);
@@ -117,12 +111,7 @@
 
       gridEl.innerHTML = items.map(it => {
         const waText = Utils.appendLookbookLink(
-          Utils.appendUpiPaymentLink(
-            `Hi ${b.name || ''}, I'm interested in "${it.design_name}" from "${lb.title}".`,
-            pendingBalance,
-            b.upi_id,
-            b.name
-          ),
+          `Hi ${b.name || ''}, I'm interested in "${it.design_name}" from "${lb.title}".`,
           lookbookUrl
         );
         return `

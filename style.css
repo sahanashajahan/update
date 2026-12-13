@@ -773,62 +773,6 @@ tr:hover td {
 .subscription-profile-card .form-group:last-of-type { margin-bottom: 18px; }
 .subscription-profile-card .btn { width: 100%; }
 
-.payment-qr-settings {
-  margin-top: 24px;
-  padding-top: 20px;
-  border-top: 1px solid var(--border);
-}
-
-.payment-qr-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-
-.payment-qr-heading h4 { margin-bottom: 3px; }
-
-.payment-qr-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 36px;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: var(--purple-100);
-  color: var(--purple-700);
-  font-size: 22px;
-}
-
-.payment-qr-preview {
-  display: block;
-  width: min(100%, 260px);
-  max-height: 260px;
-  margin: 0 auto 14px;
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: #fff;
-  object-fit: contain;
-}
-
-.payment-qr-empty {
-  margin: 12px 0;
-  padding: 14px;
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--radius-sm);
-  text-align: center;
-}
-
-.payment-qr-settings form { margin-top: 12px; }
-.subscription-profile-card .payment-qr-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
-.subscription-profile-card .payment-qr-buttons .btn { width: auto; flex: 1 1 140px; }
-.payment-qr-modal .payment-qr-preview { margin-top: 2px; }
-.payment-qr-modal > p { margin-bottom: 14px; text-align: center; }
-.payment-qr-modal .payment-qr-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-
 .subscription-plans-section {
   display: grid;
   gap: 16px;
@@ -996,22 +940,30 @@ tr:hover td {
   text-align: right;
 }
 
-.plan-payment-qr {
+.plan-payment-details {
   display: grid;
-  justify-items: center;
-  gap: 8px;
-  text-align: center;
-}
-
-.plan-payment-qr img {
-  display: block;
-  width: min(100%, 300px);
-  max-height: 300px;
-  padding: 8px;
+  gap: 10px;
+  padding: 14px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  background: #fff;
-  object-fit: contain;
+}
+
+.plan-payment-detail {
+  display: grid;
+  grid-template-columns: minmax(100px, 0.7fr) minmax(0, 1.3fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.plan-payment-detail-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-payment-upi-link {
+  text-align: center;
+  text-decoration: none;
 }
 
 .plan-payment-notice,
@@ -1024,24 +976,7 @@ tr:hover td {
 
 .plan-payment-notice { color: var(--purple-900); }
 
-.super-admin-qr-card,
 .admin-request-card { margin-bottom: 20px; }
-
-.admin-qr-heading { margin-bottom: 18px; }
-
-.admin-qr-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 1fr);
-  align-items: center;
-  gap: 24px;
-}
-
-.admin-qr-preview-wrap { min-width: 0; }
-.admin-qr-preview-wrap .payment-qr-preview { margin-bottom: 0; }
-.admin-qr-preview-wrap .payment-qr-empty { max-width: 360px; margin: auto; }
-.admin-qr-form { min-width: 0; }
-.admin-qr-form .payment-qr-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
-.admin-qr-form .payment-qr-buttons .btn { flex: 1 1 140px; }
 
 .admin-section-heading {
   display: flex;
@@ -1068,7 +1003,6 @@ tr:hover td {
 @media (max-width: 900px) {
   .subscription-overview-grid { grid-template-columns: minmax(0, 1fr); }
   .subscription-plan-grid { grid-template-columns: minmax(0, 1fr); }
-  .admin-qr-layout { grid-template-columns: minmax(0, 1fr); }
   .subscription-plan-heading,
   .subscription-plan-description { min-height: 0; }
 }
@@ -1077,7 +1011,6 @@ tr:hover td {
   .subscription-overview-card,
   .subscription-profile-card,
   .subscription-plan-card,
-  .super-admin-qr-card,
   .admin-request-card { padding: 18px; }
   .subscription-boutique-name { font-size: 20px; }
   .subscription-usage-grid { gap: 8px; margin-top: 18px; }
@@ -1086,4 +1019,6 @@ tr:hover td {
   .subscription-how-it-works { align-items: flex-start; padding: 15px; }
   .plan-payment-summary { flex-direction: column; }
   .plan-payment-amount span { text-align: left; }
+  .plan-payment-detail { grid-template-columns: minmax(0, 1fr) auto; }
+  .plan-payment-detail > span { grid-column: 1 / -1; }
 }

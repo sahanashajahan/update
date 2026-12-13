@@ -2,13 +2,15 @@
 // STITCHORA V1 — DIGITAL LOOKBOOKS, SUBSCRIPTION & SUPER ADMIN PANEL
 // ============================================================================
 
+const SUBSCRIPTION_PAYMENT_CONFIG = Object.freeze({
+  upiId: 'YOUR_UPI_ID@bank',
+  payeeName: 'Stitchora'
+});
+
 const LookbookAdmin = {
   lookbooks: [],
   lookbookItems: [],
   adminSubscriptions: [],
-  paymentQrPreviewUrl: null,
-  subscriptionPaymentQrPreviewUrl: null,
-  subscriptionPaymentSettings: null,
   subscriptionPlanRequests: [],
   subscriptionPlans: [
     {
@@ -430,7 +432,6 @@ const LookbookAdmin = {
     const sub = Auth.getSubscriptionSummary();
     const waUsed = Auth.state.usage?.whatsapp_reminders_sent || 0;
     const canRequestPlan = Auth.state.member?.role === 'owner';
-    const canManagePaymentQr = canRequestPlan;
 
     document.getElementById('content-area').innerHTML = `
       <div class="subscription-view">
@@ -491,36 +492,6 @@ const LookbookAdmin = {
               </div>
               <button type="submit" class="btn btn-primary">Save Boutique Profile</button>
             </form>
-            ${canManagePaymentQr ? `
-            <section class="payment-qr-settings">
-              <div class="payment-qr-heading">
-                <div>
-                  <h4>Payment QR Code</h4>
-                  <p class="text-xs text-muted">Upload your GPay, PhonePe, or Paytm QR code for pending payments.</p>
-                </div>
-                <span class="payment-qr-mark" aria-hidden="true">▦</span>
-              </div>
-              <img
-                id="bp-payment-qr-preview"
-                class="payment-qr-preview ${b.payment_qr_url ? '' : 'hidden'}"
-                ${b.payment_qr_url ? `src="${App.esc(b.payment_qr_url)}"` : ''}
-                alt="Boutique payment QR code preview"
-              />
-              <p id="bp-payment-qr-empty" class="payment-qr-empty text-sm text-muted ${b.payment_qr_url ? 'hidden' : ''}">
-                No payment QR code saved yet.
-              </p>
-              <form onsubmit="LookbookAdmin.savePaymentQr(event)">
-                <div class="form-group">
-                  <label class="form-label" for="bp-payment-qr-file">QR code image</label>
-                  <input type="file" id="bp-payment-qr-file" class="form-control" accept="image/png,image/jpeg,image/webp" onchange="LookbookAdmin.previewPaymentQr(event)" />
-                </div>
-                <div class="payment-qr-buttons">
-                  <button type="submit" id="bp-payment-qr-save" class="btn btn-primary">Save QR Code</button>
-                  <button type="button" class="btn btn-secondary ${b.payment_qr_url ? '' : 'hidden'}" onclick="LookbookAdmin.removePaymentQr(this)">Remove QR Code</button>
-                </div>
-              </form>
-            </section>
-            ` : ''}
           </section>
         </div>
 
@@ -569,122 +540,6 @@ const LookbookAdmin = {
     `;
   },
 
-  previewPaymentQr(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
-      e.target.value = '';
-      Utils.toast('Choose a PNG, JPEG, or WebP QR image up to 5 MB.', 'error');
-      return;
-    }
-
-    this.clearPaymentQrPreview();
-    this.paymentQrPreviewUrl = URL.createObjectURL(file);
-    const preview = document.getElementById('bp-payment-qr-preview');
-    preview.src = this.paymentQrPreviewUrl;
-    preview.classList.remove('hidden');
-    document.getElementById('bp-payment-qr-empty').classList.add('hidden');
-  },
-
-  clearPaymentQrPreview() {
-    if (this.paymentQrPreviewUrl) URL.revokeObjectURL(this.paymentQrPreviewUrl);
-    this.paymentQrPreviewUrl = null;
-  },
-
-  async savePaymentQr(e) {
-    e.preventDefault();
-    const btn = e.submitter || e.target.querySelector('button[type="submit"]');
-    Utils.setButtonLoading(btn, true, 'Saving QR Code...');
-    let uploadedPath = null;
-
-    try {
-      const file = document.getElementById('bp-payment-qr-file').files?.[0];
-      if (!file) throw new Error('Choose a QR code image before saving.');
-      if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
-        throw new Error('Choose a PNG, JPEG, or WebP QR image up to 5 MB.');
-      }
-
-      const boutique = Auth.state.boutique;
-      const extension = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }[file.type];
-      const path = `${boutique.id}/payment-qr-${Date.now()}.${extension}`;
-      const { error: uploadError } = await sb.storage
-        .from('boutique-payment-qr')
-        .upload(path, file, { contentType: file.type });
-      if (uploadError) throw uploadError;
-      uploadedPath = path;
-
-      const { data: publicUrl } = sb.storage.from('boutique-payment-qr').getPublicUrl(path);
-      const { error: profileError } = await sb.from('boutiques').update({
-        payment_qr_url: publicUrl.publicUrl,
-        payment_qr_path: path
-      }).eq('id', boutique.id);
-      if (profileError) throw profileError;
-
-      uploadedPath = null;
-      const previousPath = boutique.payment_qr_path;
-      boutique.payment_qr_url = publicUrl.publicUrl;
-      boutique.payment_qr_path = path;
-      this.clearPaymentQrPreview();
-
-      let cleanupError = null;
-      if (previousPath && previousPath !== path) {
-        const { error } = await sb.storage.from('boutique-payment-qr').remove([previousPath]);
-        cleanupError = error;
-      }
-
-      this.renderSubscriptionView();
-      if (cleanupError) {
-        Utils.toast(`QR code saved, but the previous image could not be removed: ${cleanupError.message}`, 'error');
-      } else {
-        Utils.toast('Payment QR code saved!', 'success');
-      }
-    } catch (err) {
-      if (uploadedPath) {
-        const { error: cleanupError } = await sb.storage.from('boutique-payment-qr').remove([uploadedPath]);
-        if (cleanupError) {
-          Utils.toast(`${err.message} The uploaded QR image could not be cleaned up: ${cleanupError.message}`, 'error');
-          return;
-        }
-      }
-      Utils.toast(err.message, 'error');
-    } finally {
-      Utils.setButtonLoading(btn, false);
-    }
-  },
-
-  async removePaymentQr(btn) {
-    if (!window.confirm('Remove the saved payment QR code?')) return;
-    Utils.setButtonLoading(btn, true, 'Removing QR Code...');
-
-    try {
-      const boutique = Auth.state.boutique;
-      const oldPath = boutique.payment_qr_path;
-      const { error } = await sb.from('boutiques').update({
-        payment_qr_url: null,
-        payment_qr_path: null
-      }).eq('id', boutique.id);
-      if (error) throw error;
-
-      boutique.payment_qr_url = null;
-      boutique.payment_qr_path = null;
-      this.clearPaymentQrPreview();
-      this.renderSubscriptionView();
-
-      if (oldPath) {
-        const { error: removeError } = await sb.storage.from('boutique-payment-qr').remove([oldPath]);
-        if (removeError) {
-          Utils.toast(`QR code removed from your profile, but its storage file could not be deleted: ${removeError.message}`, 'error');
-          return;
-        }
-      }
-      Utils.toast('Payment QR code removed.', 'success');
-    } catch (err) {
-      Utils.toast(err.message, 'error');
-    } finally {
-      Utils.setButtonLoading(btn, false);
-    }
-  },
-
   async updateBoutiqueProfile(e) {
     e.preventDefault();
     const btn = e.submitter || e.target.querySelector('button[type="submit"]');
@@ -724,22 +579,35 @@ const LookbookAdmin = {
       const boutiqueId = Auth.state.boutique?.id;
       if (!boutiqueId) throw new Error('Boutique profile is unavailable. Please refresh and try again.');
 
-      const [settingsRes, requestRes] = await Promise.all([
-        sb.from('app_settings').select('value').eq('key', 'super_admin_upi_qr').maybeSingle(),
-        sb.from('subscription_plan_requests')
-          .select('id, plan_code, plan_name, status')
-          .eq('boutique_id', boutiqueId)
-          .eq('status', 'pending_verification')
-          .order('requested_at', { ascending: false })
-          .limit(1)
-          .maybeSingle()
-      ]);
-      if (settingsRes.error) throw settingsRes.error;
-      if (requestRes.error) throw requestRes.error;
+      const { data: pendingRequest, error: requestError } = await sb.from('subscription_plan_requests')
+        .select('id, plan_code, plan_name, status')
+        .eq('boutique_id', boutiqueId)
+        .eq('status', 'pending_verification')
+        .order('requested_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (requestError) throw requestError;
 
-      this.subscriptionPaymentSettings = settingsRes.data;
-      const qrUrl = settingsRes.data?.value || '';
-      const pendingRequest = requestRes.data;
+      const upiId = String(SUBSCRIPTION_PAYMENT_CONFIG.upiId || '').trim();
+      const payeeName = String(SUBSCRIPTION_PAYMENT_CONFIG.payeeName || '').trim();
+      const amount = Number(plan.amount);
+      const paymentConfigured = Boolean(
+        upiId &&
+        upiId !== 'YOUR_UPI_ID@bank' &&
+        payeeName &&
+        Number.isFinite(amount) &&
+        amount > 0
+      );
+      const paymentNote = `${payeeName || 'Stitchora'} ${plan.name}${plan.subtitle ? ` - ${plan.subtitle}` : ''}`.slice(0, 80);
+      const upiUrl = paymentConfigured
+        ? `upi://pay?${new URLSearchParams({
+          pa: upiId,
+          pn: payeeName,
+          am: amount.toFixed(2),
+          cu: 'INR',
+          tn: paymentNote
+        }).toString()}`
+        : '';
 
       App.openModal(`Pay Now — ${plan.name}`, `
         <div class="plan-payment-modal">
@@ -751,13 +619,39 @@ const LookbookAdmin = {
             </div>
             <strong class="plan-payment-amount">${Utils.formatCurrency(plan.amount)}<span> / month</span></strong>
           </div>
-          ${qrUrl ? `
-            <div class="plan-payment-qr">
-              <img src="${App.esc(qrUrl)}" alt="Subscription UPI QR code" />
-              <p class="text-sm text-muted">Scan with GPay, PhonePe, Paytm, or another UPI app.</p>
+          <div class="plan-payment-details">
+            <div class="plan-payment-detail">
+              <span class="text-sm text-muted">Recipient</span>
+              <strong>${App.esc(payeeName || 'Stitchora')}</strong>
             </div>
+            <div class="plan-payment-detail">
+              <span class="text-sm text-muted">UPI ID</span>
+              <strong class="plan-payment-detail-value">${App.esc(upiId || 'Not configured')}</strong>
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                data-copy-value="${App.esc(upiId)}"
+                data-copy-label="UPI ID"
+                ${paymentConfigured ? '' : 'disabled'}
+                onclick="LookbookAdmin.copyPlanPaymentValue(this.dataset.copyValue, this.dataset.copyLabel)"
+              >Copy UPI ID</button>
+            </div>
+            <div class="plan-payment-detail">
+              <span class="text-sm text-muted">Payable amount</span>
+              <strong class="plan-payment-detail-value">${Utils.formatCurrency(amount)}</strong>
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                data-copy-value="${amount.toFixed(2)}"
+                data-copy-label="Payable amount"
+                onclick="LookbookAdmin.copyPlanPaymentValue(this.dataset.copyValue, this.dataset.copyLabel)"
+              >Copy amount</button>
+            </div>
+          </div>
+          ${paymentConfigured ? `
+            <a class="btn btn-primary plan-payment-upi-link" href="${App.esc(upiUrl)}">Pay ${Utils.formatCurrency(amount)} via UPI</a>
           ` : `
-            <p class="plan-payment-notice text-sm">The subscription payment QR code is not available yet. Please contact Stitchora support.</p>
+            <p class="plan-payment-notice text-sm">Configure a valid UPI ID in SUBSCRIPTION_PAYMENT_CONFIG in lookbook-admin.js before accepting plan payments.</p>
           `}
           ${pendingRequest ? `
             <p class="plan-payment-notice text-sm">Your ${App.esc(pendingRequest.plan_name || this.subscriptionPlans.find(item => item.id === pendingRequest.plan_code)?.name || 'plan')} payment request is pending verification. Your current access remains unchanged until approval.</p>
@@ -781,7 +675,7 @@ const LookbookAdmin = {
             id="plan-payment-request-btn"
             class="btn btn-primary"
             style="width:100%;"
-            ${!qrUrl || pendingRequest ? 'disabled' : ''}
+            ${!paymentConfigured || pendingRequest ? 'disabled' : ''}
             onclick="LookbookAdmin.submitSubscriptionPlanRequest('${plan.id}', this)"
           >${pendingRequest ? 'Request Pending Verification' : 'I Have Paid (Request Activation)'}</button>
         </div>
@@ -789,6 +683,40 @@ const LookbookAdmin = {
     } catch (err) {
       Utils.toast(err.message || 'Could not load subscription payment details.', 'error');
     }
+  },
+
+  async copyPlanPaymentValue(value, label) {
+    let copied = false;
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(value);
+        copied = true;
+      } catch (error) {
+        console.error('Clipboard API copy failed; trying fallback:', error);
+      }
+    }
+
+    if (!copied) {
+      const field = document.createElement('textarea');
+      field.value = value;
+      field.setAttribute('readonly', '');
+      field.style.position = 'fixed';
+      field.style.left = '-9999px';
+      try {
+        document.body.appendChild(field);
+        field.select();
+        copied = Boolean(document.execCommand && document.execCommand('copy'));
+      } catch (error) {
+        console.error('Fallback plan payment copy failed:', error);
+      } finally {
+        field.remove();
+      }
+    }
+
+    Utils.toast(
+      copied ? `${label} copied to clipboard.` : `Could not copy the ${label.toLowerCase()}. Please copy it manually.`,
+      copied ? 'success' : 'error'
+    );
   },
 
   async submitSubscriptionPlanRequest(planId, btn) {
@@ -838,21 +766,17 @@ const LookbookAdmin = {
       return;
     }
 
-    const [subscriptionRes, requestRes, settingsRes] = await Promise.all([
+    const [subscriptionRes, requestRes] = await Promise.all([
       sb.from('subscriptions')
         .select('*, boutiques(id, name, phone, whatsapp_number, profiles!boutiques_owner_id_fkey(full_name, email))')
         .order('created_at', { ascending: false }),
       sb.from('subscription_plan_requests')
         .select('id, boutique_id, user_id, boutique_name, owner_email, plan_code, plan_name, amount, status, payment_note, transaction_ref, requested_at, reviewed_at')
         .eq('status', 'pending_verification')
-        .order('requested_at', { ascending: true }),
-      sb.from('app_settings')
-        .select('key, value')
-        .eq('key', 'super_admin_upi_qr')
-        .maybeSingle()
+        .order('requested_at', { ascending: true })
     ]);
 
-    const loadError = subscriptionRes.error || requestRes.error || settingsRes.error;
+    const loadError = subscriptionRes.error || requestRes.error;
     if (loadError) {
       Utils.toast(loadError.message, 'error');
       return;
@@ -860,42 +784,15 @@ const LookbookAdmin = {
 
     this.adminSubscriptions = subscriptionRes.data || [];
     this.subscriptionPlanRequests = requestRes.data || [];
-    this.subscriptionPaymentSettings = settingsRes.data;
     const planNames = Object.fromEntries(this.subscriptionPlans.map(plan => [plan.id, plan.name]));
 
     document.getElementById('content-area').innerHTML = `
-      <div class="card super-admin-qr-card">
-        <div class="admin-qr-heading">
-          <div>
-            <p class="text-xs subscription-eyebrow">PAYMENT SETUP</p>
-            <h3>Subscription UPI QR Code</h3>
-            <p class="text-sm text-muted">Boutique owners see this QR code when they choose a plan and pay.</p>
-          </div>
-        </div>
-        <div class="admin-qr-layout">
-          <div class="admin-qr-preview-wrap">
-            <img
-              id="admin-subscription-qr-preview"
-              class="payment-qr-preview ${this.subscriptionPaymentSettings?.value ? '' : 'hidden'}"
-              ${this.subscriptionPaymentSettings?.value ? `src="${App.esc(this.subscriptionPaymentSettings.value)}"` : ''}
-              alt="Subscription UPI QR code preview"
-            />
-            <p id="admin-subscription-qr-empty" class="payment-qr-empty text-sm text-muted ${this.subscriptionPaymentSettings?.value ? 'hidden' : ''}">
-              No subscription QR code uploaded.
-            </p>
-          </div>
-          <form class="admin-qr-form" onsubmit="LookbookAdmin.saveSubscriptionPaymentQr(event)">
-            <div class="form-group">
-              <label class="form-label" for="admin-subscription-qr-file">UPI QR image</label>
-              <input type="file" id="admin-subscription-qr-file" class="form-control" accept="image/png,image/jpeg,image/webp" onchange="LookbookAdmin.previewSubscriptionPaymentQr(event)" />
-              <p class="text-xs text-muted" style="margin-top:6px;">PNG, JPEG, or WebP up to 5 MB. Saving a new image replaces the current QR.</p>
-            </div>
-            <div class="payment-qr-buttons">
-              <button type="submit" class="btn btn-primary">Save QR Code</button>
-              <button type="button" class="btn btn-secondary ${this.subscriptionPaymentSettings?.value ? '' : 'hidden'}" onclick="LookbookAdmin.removeSubscriptionPaymentQr(this)">Remove QR Code</button>
-            </div>
-          </form>
-        </div>
+      <div class="card admin-request-card">
+        <p class="text-xs subscription-eyebrow">PAYMENT SETUP</p>
+        <h3>Subscription UPI Details</h3>
+        <p class="text-sm text-muted">Recipient: <strong>${App.esc(SUBSCRIPTION_PAYMENT_CONFIG.payeeName)}</strong></p>
+        <p class="text-sm text-muted">UPI ID: <strong>${App.esc(SUBSCRIPTION_PAYMENT_CONFIG.upiId)}</strong></p>
+        <p class="text-xs text-muted">Configure the UPI ID and payee name in SUBSCRIPTION_PAYMENT_CONFIG at the top of lookbook-admin.js.</p>
       </div>
 
       <div class="card admin-request-card">
@@ -987,181 +884,6 @@ const LookbookAdmin = {
         </div>
       </div>
     `;
-  },
-
-  async uploadSubscriptionQrFile(file, path) {
-    const buckets = ['stitchora-assets', 'subscription-payment-qr'];
-    let lastMissingBucketError = null;
-
-    for (let index = 0; index < buckets.length; index += 1) {
-      const bucket = buckets[index];
-      const { error } = await sb.storage
-        .from(bucket)
-        .upload(path, file, { contentType: file.type });
-
-      if (!error) {
-        const { data } = sb.storage.from(bucket).getPublicUrl(path);
-        return { bucket, path, url: data.publicUrl };
-      }
-
-      const missingBucket = /bucket.*not found|not found.*bucket/i.test(error.message || '');
-      if (index === 0 && missingBucket) {
-        lastMissingBucketError = error;
-        continue;
-      }
-      if (missingBucket) {
-        throw new Error('Neither stitchora-assets nor the subscription-payment-qr fallback bucket exists. Create a public Storage bucket and retry.');
-      }
-      throw error;
-    }
-
-    throw lastMissingBucketError || new Error('Could not upload the subscription QR code.');
-  },
-
-  getPublicStorageReference(url) {
-    if (!url) return null;
-    try {
-      const marker = '/storage/v1/object/public/';
-      const pathname = new URL(url).pathname;
-      const markerIndex = pathname.indexOf(marker);
-      if (markerIndex < 0) return null;
-
-      const objectReference = decodeURIComponent(pathname.slice(markerIndex + marker.length));
-      const separator = objectReference.indexOf('/');
-      if (separator <= 0) return null;
-      return {
-        bucket: objectReference.slice(0, separator),
-        path: objectReference.slice(separator + 1)
-      };
-    } catch (_err) {
-      return null;
-    }
-  },
-
-  async saveSuperAdminQrSetting(value) {
-    const settingKey = 'super_admin_upi_qr';
-    const { data, error } = await sb.from('app_settings')
-      .update({ value })
-      .eq('key', settingKey)
-      .select('key')
-      .maybeSingle();
-    if (error) throw error;
-    if (data) return;
-
-    const { error: insertError } = await sb.from('app_settings').insert({
-      key: settingKey,
-      value
-    });
-    if (insertError) throw insertError;
-  },
-
-  async removeSubscriptionQrObject(url) {
-    const reference = this.getPublicStorageReference(url);
-    if (!reference) return null;
-    try {
-      const { error } = await sb.storage.from(reference.bucket).remove([reference.path]);
-      return error;
-    } catch (error) {
-      return error;
-    }
-  },
-
-  previewSubscriptionPaymentQr(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
-      e.target.value = '';
-      Utils.toast('Choose a PNG, JPEG, or WebP QR image up to 5 MB.', 'error');
-      return;
-    }
-
-    this.clearSubscriptionPaymentQrPreview();
-    this.subscriptionPaymentQrPreviewUrl = URL.createObjectURL(file);
-    const preview = document.getElementById('admin-subscription-qr-preview');
-    preview.src = this.subscriptionPaymentQrPreviewUrl;
-    preview.classList.remove('hidden');
-    document.getElementById('admin-subscription-qr-empty').classList.add('hidden');
-  },
-
-  clearSubscriptionPaymentQrPreview() {
-    if (this.subscriptionPaymentQrPreviewUrl) URL.revokeObjectURL(this.subscriptionPaymentQrPreviewUrl);
-    this.subscriptionPaymentQrPreviewUrl = null;
-  },
-
-  async saveSubscriptionPaymentQr(e) {
-    e.preventDefault();
-    const btn = e.submitter || e.target.querySelector('button[type="submit"]');
-    Utils.setButtonLoading(btn, true, 'Saving QR Code...');
-    let uploadedObject = null;
-
-    try {
-      if (!Auth.state.profile?.is_super_admin) throw new Error('Super Admin access required.');
-      const file = document.getElementById('admin-subscription-qr-file').files?.[0];
-      if (!file) throw new Error('Choose a subscription QR image before saving.');
-      if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
-        throw new Error('Choose a PNG, JPEG, or WebP QR image up to 5 MB.');
-      }
-
-      const extension = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }[file.type];
-      const path = `admin/subscription-payment-${Date.now()}.${extension}`;
-      uploadedObject = await this.uploadSubscriptionQrFile(file, path);
-      await this.saveSuperAdminQrSetting(uploadedObject.url);
-
-      const previousUrl = this.subscriptionPaymentSettings?.value;
-      this.subscriptionPaymentSettings = { key: 'super_admin_upi_qr', value: uploadedObject.url };
-      uploadedObject = null;
-      this.clearSubscriptionPaymentQrPreview();
-
-      let cleanupError = null;
-      if (previousUrl && previousUrl !== this.subscriptionPaymentSettings.value) {
-        cleanupError = await this.removeSubscriptionQrObject(previousUrl);
-      }
-
-      await this.renderSuperAdminView();
-      if (cleanupError) {
-        Utils.toast(`QR code saved, but the previous image could not be removed: ${cleanupError.message}`, 'error');
-      } else {
-        Utils.toast('Subscription UPI QR code saved!', 'success');
-      }
-    } catch (err) {
-      if (uploadedObject) {
-        const cleanupError = await this.removeSubscriptionQrObject(uploadedObject.url);
-        if (cleanupError) {
-          Utils.toast(`${err.message} The uploaded QR image could not be cleaned up: ${cleanupError.message}`, 'error');
-          return;
-        }
-      }
-      Utils.toast(err.message || 'Could not save subscription QR code.', 'error');
-    } finally {
-      Utils.setButtonLoading(btn, false);
-    }
-  },
-
-  async removeSubscriptionPaymentQr(btn) {
-    if (!window.confirm('Remove the subscription UPI QR code?')) return;
-    Utils.setButtonLoading(btn, true, 'Removing QR Code...');
-
-    try {
-      if (!Auth.state.profile?.is_super_admin) throw new Error('Super Admin access required.');
-      const oldUrl = this.subscriptionPaymentSettings?.value;
-      await this.saveSuperAdminQrSetting('');
-      this.subscriptionPaymentSettings = { key: 'super_admin_upi_qr', value: '' };
-      this.clearSubscriptionPaymentQrPreview();
-      await this.renderSuperAdminView();
-
-      if (oldUrl) {
-        const removeError = await this.removeSubscriptionQrObject(oldUrl);
-        if (removeError) {
-          Utils.toast(`QR code removed from settings, but its storage file could not be deleted: ${removeError.message}`, 'error');
-          return;
-        }
-      }
-      Utils.toast('Subscription UPI QR code removed.', 'success');
-    } catch (err) {
-      Utils.toast(err.message || 'Could not remove subscription QR code.', 'error');
-    } finally {
-      Utils.setButtonLoading(btn, false);
-    }
   },
 
   async reviewSubscriptionRequest(requestId, action, btn) {
