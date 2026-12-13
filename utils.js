@@ -45,16 +45,123 @@ const Utils = {
   },
 
   cleanPhoneForWhatsApp(phone) {
-    let digits = String(phone || '').replace(/\D/g, '');
-    if (digits.startsWith('00')) digits = digits.slice(2);
-    if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
-    if (digits.length === 10) digits = `91${digits}`;
-    return digits.length >= 8 && digits.length <= 15 ? digits : '';
+    let digits = String(phone || '').replace(/\D/g, '').replace(/^0+/, '');
+    if (digits.length === 10) return `91${digits}`;
+    if (digits.length === 12 && digits.startsWith('91')) return digits;
+    return '';
   },
 
   buildWhatsAppUrl(phone, message) {
     const cleanPhone = this.cleanPhoneForWhatsApp(phone);
-    return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
+    if (!cleanPhone) return '';
+    return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(String(message ?? ''))}`;
+  },
+
+  appendLookbookLink(message, configuredUrl) {
+    const lookbookUrl = String(configuredUrl || '').trim();
+    const text = String(message ?? '');
+    return lookbookUrl ? `${text.trimEnd()}\n\nExplore Our Collections: ${lookbookUrl}` : text;
+  },
+
+  buildUpiPaymentUrl(balance, upiId, boutiqueName) {
+    const amount = Number(balance);
+    const payeeId = String(upiId || '').trim();
+    if (!Number.isFinite(amount) || amount <= 0 || !payeeId) return '';
+
+    const payeeName = String(boutiqueName || '').trim() || 'Boutique';
+    const params = new URLSearchParams({
+      pa: payeeId,
+      pn: payeeName,
+      am: amount.toFixed(2),
+      cu: 'INR'
+    });
+    return `upi://pay?${params.toString()}`;
+  },
+
+  appendUpiPaymentLink(message, balance, upiId, boutiqueName) {
+    const upiUrl = this.buildUpiPaymentUrl(balance, upiId, boutiqueName);
+    const text = String(message ?? '');
+    return upiUrl ? `${text.trimEnd()}\n\nPay Now: ${upiUrl}` : text;
+  },
+
+  openWhatsApp(phone, message) {
+    const cleanPhone = this.cleanPhoneForWhatsApp(phone);
+    if (!cleanPhone) {
+      this.toast('No valid 10-digit phone number is available for WhatsApp.', 'error');
+      return null;
+    }
+
+    const url = this.buildWhatsAppUrl(cleanPhone, message);
+    let whatsappWindow = null;
+    try {
+      whatsappWindow = window.open(url, '_blank');
+      if (whatsappWindow) whatsappWindow.opener = null;
+    } catch {
+      whatsappWindow = null;
+    }
+    if (whatsappWindow) return whatsappWindow;
+
+    this.copyWhatsAppFallback(cleanPhone, message);
+    return null;
+  },
+
+  handleWhatsAppButton(button) {
+    this.openWhatsApp(button.dataset.phone, button.dataset.message);
+  },
+
+  copyWhatsAppFallback(phone, message) {
+    const text = `Phone: +${phone}\n\n${message}`;
+    const notify = (copied) => {
+      if (copied) {
+        this.toast('WhatsApp did not open. The phone number and message were copied; paste them into WhatsApp.', 'info');
+        return;
+      }
+
+      let promptOpened = false;
+      try {
+        promptOpened = typeof window.prompt === 'function'
+          && window.prompt('WhatsApp could not open or copy automatically. Copy the phone number and message:', text) !== null;
+      } catch {
+        promptOpened = false;
+      }
+      this.toast(
+        promptOpened
+          ? 'WhatsApp did not open. Copy the phone number and message from the prompt into WhatsApp.'
+          : 'WhatsApp did not open and automatic copying failed. Please retry or enter the phone number and message manually.',
+        'error'
+      );
+    };
+    const copyWithDocument = () => {
+      const field = document.createElement('textarea');
+      field.value = text;
+      field.setAttribute('readonly', '');
+      field.style.position = 'fixed';
+      field.style.left = '-9999px';
+      document.body.appendChild(field);
+      field.select();
+      let copied = false;
+      try {
+        copied = Boolean(document.execCommand && document.execCommand('copy'));
+      } catch {
+        copied = false;
+      } finally {
+        field.remove();
+      }
+      return copied;
+    };
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try {
+        navigator.clipboard.writeText(text)
+          .then(() => notify(true))
+          .catch(() => notify(copyWithDocument()));
+        return;
+      } catch {
+        notify(copyWithDocument());
+        return;
+      }
+    }
+    notify(copyWithDocument());
   },
 
   generateSlug(title) {

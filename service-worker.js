@@ -2,12 +2,12 @@ const CACHE_NAME = 'stitchora-shell-v1';
 const CORE_ASSETS = [
   './index.html',
   './manifest.json',
-  './css/style.css',
-  './js/supabase-config.js',
-  './js/utils.js',
-  './js/auth.js',
-  './js/app.js',
-  './js/lookbook-admin.js',
+  './style.css',
+  './supabase-config.js',
+  './utils.js',
+  './auth.js',
+  './app.js',
+  './lookbook-admin.js',
   './icons/icon-192.png',
   './icons/icon-512.png'
 ];

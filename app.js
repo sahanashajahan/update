@@ -760,7 +760,9 @@ const App = {
     const phone = Utils.cleanPhoneForWhatsApp(whatsappPhone)
       ? whatsappPhone
       : customer?.phone;
-    if (!Utils.cleanPhoneForWhatsApp(phone)) return '';
+    if (!Utils.cleanPhoneForWhatsApp(phone)) {
+      return '<span class="text-xs text-muted">No valid 10-digit customer phone number.</span>';
+    }
 
     return `<button class="btn btn-whatsapp btn-sm" onclick="App.sendItemWhatsApp('${item.id}')">💬 WhatsApp</button>`;
   },
@@ -938,15 +940,43 @@ const App = {
       ? whatsappPhone
       : customer?.phone;
     if (!Utils.cleanPhoneForWhatsApp(phone)) {
-      return Utils.toast('This customer does not have a valid phone number.', 'error');
+      return Utils.toast('No valid 10-digit customer phone number is available. Update the customer phone or WhatsApp number.', 'error');
     }
 
-    const whatsappWindow = window.open('about:blank', '_blank');
-    if (!whatsappWindow) {
-      return Utils.toast('Allow pop-ups to open WhatsApp from Stitchora.', 'error');
-    }
-    whatsappWindow.opener = null;
+    const bName = Auth.state.boutique.name;
+    const custName = customer?.full_name || 'Customer';
+    const ordNo = item.orders?.order_number || '—';
+    const due = item.delivery_date ? Utils.formatDate(item.delivery_date) : 'to be confirmed';
+    const parentOrder = this.cache.orders.find(order => order.id === item.order_id);
+    const pendingBalance = Auth.can('can_view_payments')
+      ? Number(parentOrder?.balance_amount || 0)
+      : 0;
+    const sym = Auth.state.boutique?.currency_symbol || '₹';
+    const garment = [item.design_name, item.dress_type].filter(Boolean).join(' — ') || 'garment';
+    const quantity = Number(item.quantity) || 1;
 
+    let msg = `Hello ${custName}, a quick update from ${bName} about order ${ordNo}: ${garment} (Qty: ${quantity}) is currently ${item.status}. Delivery is scheduled for ${due}. Please let us know if you have any questions.`;
+    if (item.status === 'Ready for Delivery') {
+      msg = `Hello ${custName}, good news from ${bName}! Your ${garment} (Qty: ${quantity}) for order ${ordNo} is ready for delivery. The scheduled delivery date is ${due}. Please visit us at your convenience.`;
+    }
+    if (pendingBalance > 0) {
+      msg += ` There is a pending balance of ${Utils.formatCurrency(pendingBalance, sym)}.`;
+      msg += Auth.state.boutique.payment_qr_url
+        ? ' Please use our UPI QR code to complete the payment; I will share it with you separately.'
+        : ' Please contact us to arrange payment.';
+    }
+    msg = Utils.appendUpiPaymentLink(
+      msg,
+      pendingBalance,
+      Auth.state.boutique.upi_id,
+      bName
+    );
+    msg = Utils.appendLookbookLink(
+      msg,
+      Auth.state.boutique.lookbook_url || Auth.state.boutique.lookbook_link
+    );
+
+    const whatsappWindow = Utils.openWhatsApp(phone, msg);
     try {
       const { data, error } = await sb.rpc('consume_whatsapp_reminder', {
         target_boutique_id: Auth.state.boutique.id
@@ -954,38 +984,14 @@ const App = {
       if (error) throw error;
 
       if (!data?.allowed) {
-        whatsappWindow.close();
+        whatsappWindow?.close();
         return Utils.toast(data?.message || 'Monthly WhatsApp limit reached.', 'error');
-      }
-
-      const bName = Auth.state.boutique.name;
-      const custName = customer?.full_name || 'Customer';
-      const ordNo = item.orders?.order_number || '—';
-      const due = item.delivery_date ? Utils.formatDate(item.delivery_date) : 'to be confirmed';
-      const parentOrder = this.cache.orders.find(order => order.id === item.order_id);
-      const pendingBalance = Auth.can('can_view_payments')
-        ? Number(parentOrder?.balance_amount || 0)
-        : 0;
-      const sym = Auth.state.boutique?.currency_symbol || '₹';
-      const garment = [item.design_name, item.dress_type].filter(Boolean).join(' — ') || 'garment';
-      const quantity = Number(item.quantity) || 1;
-
-      let msg = `Hello ${custName}, a quick update from ${bName} about order ${ordNo}: ${garment} (Qty: ${quantity}) is currently ${item.status}. Delivery is scheduled for ${due}. Please let us know if you have any questions.`;
-      if (item.status === 'Ready for Delivery') {
-        msg = `Hello ${custName}, good news from ${bName}! Your ${garment} (Qty: ${quantity}) for order ${ordNo} is ready for delivery. The scheduled delivery date is ${due}. Please visit us at your convenience.`;
-      }
-      if (pendingBalance > 0) {
-        msg += ` There is a pending balance of ${Utils.formatCurrency(pendingBalance, sym)}.`;
-        msg += Auth.state.boutique.payment_qr_url
-          ? ' Please use our UPI QR code to complete the payment; I will share it with you separately.'
-          : ' Please contact us to arrange payment.';
       }
 
       Auth.state.usage = { ...Auth.state.usage, whatsapp_reminders_sent: data.used };
       this.renderShellChrome();
-      whatsappWindow.location.href = Utils.buildWhatsAppUrl(phone, msg);
     } catch (err) {
-      whatsappWindow.close();
+      whatsappWindow?.close();
       Utils.toast(err.message || 'Could not send WhatsApp reminder', 'error');
     }
   },
@@ -1054,7 +1060,7 @@ const App = {
     }
   },
 
-  // ==========================================================================
+  // 
   // 4. PAYMENTS VIEW
   // ==========================================================================
   renderPaymentsView() {
