@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stitchora — Boutique Management System</title>
+  <meta name="theme-color" content="#1B365D" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Tamil:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+
+  <!-- AUTHENTICATION VIEW -->
+  <section id="auth-view" class="auth-wrapper">
+    <div class="auth-card">
+      <div class="brand-logo">
+        <span class="brand-badge">S</span>
+        <span>Stitchora</span>
+      </div>
+      <p class="text-muted text-sm" style="margin-bottom: 22px;">
+        Simple, reliable boutique management for customers, measurements, orders, payments &amp; lookbooks.
+      </p>
+
+      <div style="display: flex; gap: 8px; margin-bottom: 20px;">
+        <button id="tab-login" class="btn btn-primary btn-sm" style="flex: 1;" onclick="App.switchAuthTab('login')">Sign In</button>
+        <button id="tab-signup" class="btn btn-secondary btn-sm" style="flex: 1;" onclick="App.switchAuthTab('signup')">Create Account</button>
+      </div>
+
+      <!-- Login Form -->
+      <form id="login-form" onsubmit="App.handleLogin(event)">
+        <div class="form-group">
+          <label class="form-label">Email Address</label>
+          <input type="email" id="login-email" class="form-control" required placeholder="owner@boutique.com" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Password</label>
+          <input type="password" id="login-password" class="form-control" required placeholder="••••••••" />
+        </div>
+        <button type="submit" id="login-btn" class="btn btn-primary" style="width: 100%;">Sign In to Stitchora</button>
+      </form>
+
+      <!-- Sign Up Form -->
+      <form id="signup-form" class="hidden" onsubmit="App.handleSignUp(event)">
+        <div class="form-group">
+          <label class="form-label">Your Full Name</label>
+          <input type="text" id="signup-name" class="form-control" required placeholder="Ananya Sharma" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Phone / WhatsApp Number</label>
+          <input type="tel" id="signup-phone" class="form-control" required placeholder="9876543210" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Email Address</label>
+          <input type="email" id="signup-email" class="form-control" required placeholder="owner@boutique.com" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Password (min 6 chars)</label>
+          <input type="password" id="signup-password" class="form-control" minlength="6" required placeholder="••••••••" />
+        </div>
+        <button type="submit" id="signup-btn" class="btn btn-primary" style="width: 100%;">Start 14-Day Free Trial</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- BOUTIQUE ONBOARDING VIEW -->
+  <section id="onboarding-view" class="auth-wrapper hidden">
+    <div class="auth-card" style="max-width: 520px;">
+      <div class="brand-logo">
+        <span class="brand-badge">S</span>
+        <span>Set Up Your Boutique</span>
+      </div>
+      <p class="text-muted text-sm" style="margin-bottom: 22px;">
+        Your <strong>14-day free trial</strong> starts automatically once your boutique profile is saved. No credit card required.
+      </p>
+
+      <form id="onboarding-form" onsubmit="App.handleCreateBoutique(event)">
+        <div class="form-group">
+          <label class="form-label">Boutique's Name *</label>
+          <input type="text" id="ob-name" class="form-control" required placeholder="Rhea Bridal & Couture" />
+        </div>
+        <div class="grid-2">
+          <div class="form-group">
+            <label class="form-label">Boutique Phone *</label>
+            <input type="tel" id="ob-phone" class="form-control" required placeholder="9876543210" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">WhatsApp Number *</label>
+            <input type="tel" id="ob-whatsapp" class="form-control" required placeholder="9876543210" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">City</label>
+          <input type="text" id="ob-city" class="form-control" placeholder="Chennai" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Address</label>
+          <textarea id="ob-address" class="form-control" rows="2" placeholder="Street, area, landmark"></textarea>
+        </div>
+        <button type="submit" id="ob-submit-btn" class="btn btn-primary" style="width: 100%;">Launch My Boutique Workspace</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- MAIN APPLICATION SHELL -->
+  <div id="app-shell" class="app-shell hidden">
+    <div id="sidebar-backdrop" class="sidebar-backdrop" onclick="App.closeSidebar()"></div>
+    <aside id="sidebar" class="sidebar">
+      <div class="brand-logo">
+        <span class="brand-badge">S</span>
+        <span>Stitchora</span>
+      </div>
+
+      <nav style="flex: 1;">
+        <button class="nav-item active" data-nav="dashboard" onclick="App.navigate('dashboard')">📊 Dashboard</button>
+        <button class="nav-item" data-nav="customers" onclick="App.navigate('customers')">👩🏽‍🦱 Customers</button>
+        <button class="nav-item" data-nav="orders" onclick="App.navigate('orders')">🧵 Orders &amp; Stitching</button>
+        <button class="nav-item" data-nav="payments" onclick="App.navigate('payments')">💳 Payments</button>
+        <button class="nav-item" data-nav="lookbooks" onclick="App.navigate('lookbooks')">📖 Digital Lookbooks</button>
+        <button class="nav-item" data-nav="subscription" onclick="App.navigate('subscription')">💎 Subscription Plans &amp; Boutique Profile</button>
+        <button id="nav-super-admin" class="nav-item hidden" data-nav="admin" onclick="App.navigate('admin')">🛡️ Super Admin</button>
+      </nav>
+
+      <div style="border-top: 1px solid rgba(255,255,255,0.1); padding-top: 14px;">
+        <div id="sidebar-user-info" class="text-xs" style="color: #cbbbe6; margin-bottom: 10px; padding: 0 8px;"></div>
+        <button class="nav-item" onclick="Auth.signOut()">🚪 Sign Out</button>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <div class="topbar">
+        <div style="display: flex; align-items: center; gap: 12px;">
+          <button id="mobile-menu-btn" class="btn btn-secondary btn-sm mobile-menu-btn" aria-label="Open navigation menu" aria-controls="sidebar" aria-expanded="false" onclick="App.toggleSidebar()">☰</button>
+          <div>
+            <h1 id="page-title" style="font-size: 24px;">Dashboard</h1>
+            <p id="boutique-subtitle" class="text-muted text-sm"></p>
+          </div>
+        </div>
+        <div id="topbar-actions" style="display: flex; gap: 10px; flex-wrap: wrap;"></div>
+      </div>
+
+      <!-- Subscription / Trial Status Banner -->
+      <div id="subscription-banner" class="trial-banner hidden">
+        <span id="subscription-banner-text"></span>
+        <button class="btn btn-secondary btn-sm" onclick="App.navigate('subscription')">View Plans</button>
+      </div>
+
+      <!-- Dynamic Route Content -->
+      <div id="content-area"></div>
+    </main>
+
+    <nav class="mobile-bottom-nav" aria-label="Primary navigation">
+      <button class="nav-item mobile-nav-item" data-nav="dashboard" onclick="App.navigate('dashboard')"><span aria-hidden="true">📊</span><span>Home</span></button>
+      <button class="nav-item mobile-nav-item" data-nav="customers" onclick="App.navigate('customers')"><span aria-hidden="true">👩🏽‍🦱</span><span>Customers</span></button>
+      <button class="nav-item mobile-nav-item" data-nav="orders" onclick="App.navigate('orders')"><span aria-hidden="true">🧵</span><span>Orders</span></button>
+      <button class="nav-item mobile-nav-item" data-nav="payments" onclick="App.navigate('payments')"><span aria-hidden="true">💳</span><span>Payments</span></button>
+      <button class="nav-item mobile-nav-item" data-nav="lookbooks" onclick="App.navigate('lookbooks')"><span aria-hidden="true">📖</span><span>Lookbooks</span></button>
+    </nav>
+  </div>
+
+  <!-- REUSABLE MODAL -->
+  <div id="modal-backdrop" class="modal-backdrop hidden" onclick="App.closeModalOnBackdrop(event)">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 id="modal-title">Modal</h3>
+        <button class="btn btn-secondary btn-sm" onclick="App.closeModal()">✕</button>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATIONS -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <aside id="install-prompt" class="install-prompt hidden" aria-live="polite">
+    <span>Add Stitchora to your home screen for quick access.</span>
+    <button id="install-app-btn" class="btn btn-primary btn-sm" type="button">Install App</button>
+    <button id="dismiss-install-btn" class="install-prompt-dismiss" type="button" aria-label="Dismiss install prompt">×</button>
+  </aside>
+
+  <script src="./supabase-config.js"></script>
+  <script src="./utils.js"></script>
+  <script src="./auth.js"></script>
+  <script src="./app.js"></script>
+  <script src="./lookbook-admin.js"></script>
+  <script>
+    (() => {
+      const installPrompt = document.getElementById('install-prompt');
+      const installButton = document.getElementById('install-app-btn');
+      const dismissButton = document.getElementById('dismiss-install-btn');
+      let deferredInstallPrompt = null;
+
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./service-worker.js')
+            .catch(error => console.error('Stitchora service worker registration failed:', error));
+        });
+      }
+
+      window.addEventListener('beforeinstallprompt', event => {
+        event.preventDefault();
+        if (localStorage.getItem('stitchora-install-prompt-dismissed') === 'true') return;
+
+        deferredInstallPrompt = event;
+        installPrompt.classList.remove('hidden');
+      });
+
+      installButton.addEventListener('click', async () => {
+        if (!deferredInstallPrompt) return;
+
+        const promptEvent = deferredInstallPrompt;
+        deferredInstallPrompt = null;
+        await promptEvent.prompt();
+        await promptEvent.userChoice;
+        installPrompt.classList.add('hidden');
+      });
+
+      dismissButton.addEventListener('click', () => {
+        localStorage.setItem('stitchora-install-prompt-dismissed', 'true');
+        deferredInstallPrompt = null;
+        installPrompt.classList.add('hidden');
+      });
+
+      window.addEventListener('appinstalled', () => {
+        installPrompt.classList.add('hidden');
+      });
+    })();
+  </script>
+</body>
+</html>
