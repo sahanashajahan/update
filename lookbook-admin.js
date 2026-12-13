@@ -154,9 +154,40 @@ const LookbookAdmin = {
     `;
   },
 
-  copyShareLink(url) {
-    navigator.clipboard?.writeText(url);
-    Utils.toast(`Public lookbook link copied: ${url}`, 'success');
+  async copyShareLink(url) {
+    let copied = false;
+
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(url);
+        copied = true;
+      } catch (error) {
+        console.error('Clipboard API copy failed; trying fallback:', error);
+      }
+    }
+
+    if (!copied) {
+      const field = document.createElement('textarea');
+      field.value = url;
+      field.setAttribute('readonly', '');
+      field.style.position = 'fixed';
+      field.style.left = '-9999px';
+      try {
+        document.body.appendChild(field);
+        field.select();
+        copied = Boolean(document.execCommand && document.execCommand('copy'));
+      } catch (error) {
+        console.error('Fallback lookbook link copy failed:', error);
+      } finally {
+        field.remove();
+      }
+    }
+
+    if (copied) {
+      Utils.toast(`Public lookbook link copied: ${url}`, 'success');
+    } else {
+      Utils.toast('Could not copy the public lookbook link. Please copy it manually.', 'error');
+    }
   },
 
   openCreateLookbookModal() {

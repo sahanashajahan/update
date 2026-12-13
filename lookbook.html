@@ -34,18 +34,38 @@
 
       const { data: lb, error } = await sb
         .from('lookbooks')
-        .select('*, boutiques(name, whatsapp_number, phone, city, currency_symbol, upi_id)')
+        .select('*')
         .eq('slug', slug)
         .eq('is_active', true)
         .maybeSingle();
 
-      if (error || !lb) {
-        headerEl.innerHTML = '<h2>Collection Unavailable</h2><p class="text-muted">This lookbook link may be inactive or expired.</p>';
+      if (error) {
+        console.error('Public lookbook lookup failed:', error);
+        headerEl.innerHTML = '<h2>Collection Unavailable</h2><p class="text-muted">This lookbook could not be loaded. Please try again later.</p>';
         return;
       }
 
-      document.title = `${lb.title} — ${lb.boutiques?.name || 'Stitchora'}`;
-      const b = lb.boutiques || {};
+      if (!lb) {
+        headerEl.innerHTML = '<h2>Lookbook Not Found</h2><p class="text-muted">This lookbook link is invalid or no longer available.</p>';
+        return;
+      }
+
+      let b = {};
+      if (lb.boutique_id) {
+        const { data: boutique, error: boutiqueError } = await sb
+          .from('boutiques')
+          .select('name, whatsapp_number, phone, city, currency_symbol, upi_id')
+          .eq('id', lb.boutique_id)
+          .maybeSingle();
+
+        if (boutiqueError) {
+          console.error('Public lookbook boutique lookup failed:', boutiqueError);
+        } else {
+          b = boutique || {};
+        }
+      }
+
+      document.title = `${lb.title || 'Lookbook'} — ${b.name || 'Stitchora'}`;
       const sym = b.currency_symbol || '₹';
       const contactPhone = Utils.cleanPhoneForWhatsApp(b.whatsapp_number)
         ? b.whatsapp_number
@@ -78,11 +98,17 @@
         </div>
       `;
 
-      const { data: items } = await sb
+      const { data: items, error: itemsError } = await sb
         .from('lookbook_items')
         .select('*')
         .eq('lookbook_id', lb.id)
         .order('sort_order', { ascending: true });
+
+      if (itemsError) {
+        console.error('Public lookbook items lookup failed:', itemsError);
+        gridEl.innerHTML = '<div class="card"><p class="text-muted">Designs could not be loaded. Please try again later.</p></div>';
+        return;
+      }
 
       if (!items || items.length === 0) {
         gridEl.innerHTML = '<div class="card"><p class="text-muted">No designs added to this lookbook yet.</p></div>';
