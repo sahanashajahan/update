@@ -3,8 +3,8 @@
 // ============================================================================
 
 const SUBSCRIPTION_PAYMENT_CONFIG = Object.freeze({
-  upiId: 'YOUR_UPI_ID@bank',
-  payeeName: 'Stitchora'
+  upiId: 'shajahan16478-1@okhdfcbank',
+  payeeName: 'Shajahan'
 });
 
 const LookbookAdmin = {
