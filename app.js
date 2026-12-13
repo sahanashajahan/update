@@ -21,7 +21,8 @@ const App = {
     orders: [],
     orderItems: [],
     payments: [],
-    members: []
+    members: [],
+    activeLookbooks: []
   },
 
   async init() {
@@ -238,7 +239,7 @@ const App = {
     const bId = Auth.state.boutique?.id;
     if (!bId) return;
 
-    const [custRes, measRes, ordRes, itemRes, payRes, memRes] = await Promise.all([
+    const [custRes, measRes, ordRes, itemRes, payRes, memRes, lookbookRes] = await Promise.all([
       sb.from('customers').select('*').eq('boutique_id', bId).order('created_at', { ascending: false }),
       sb.from('customer_measurements').select('*').eq('boutique_id', bId).order('created_at', { ascending: false }),
       sb.from('orders').select('*, customers(full_name, phone, whatsapp_number)').eq('boutique_id', bId).order('created_at', { ascending: false }),
@@ -246,7 +247,8 @@ const App = {
       Auth.can('can_view_payments')
         ? sb.from('order_payments').select('*, orders(order_number, customers(full_name, phone, whatsapp_number))').eq('boutique_id', bId).order('payment_date', { ascending: false })
         : Promise.resolve({ data: [] }),
-      sb.from('boutique_members').select('*, profiles(full_name, email)').eq('boutique_id', bId).eq('is_active', true)
+      sb.from('boutique_members').select('*, profiles(full_name, email)').eq('boutique_id', bId).eq('is_active', true),
+      sb.from('lookbooks').select('slug, is_active').eq('boutique_id', bId).eq('is_active', true).order('created_at', { ascending: false }).limit(1)
     ]);
 
     this.cache.customers = custRes.data || [];
@@ -255,6 +257,8 @@ const App = {
     this.cache.orderItems = itemRes.data || [];
     this.cache.payments = payRes.data || [];
     this.cache.members = memRes.data || [];
+    if (lookbookRes.error) console.error('Active lookbook load failed:', lookbookRes.error);
+    this.cache.activeLookbooks = lookbookRes.data || [];
   },
 
   // ==========================================================================
@@ -960,10 +964,13 @@ const App = {
       msg += ` There is a pending balance of ${Utils.formatCurrency(pendingBalance, sym)}.`;
       msg += ' Please contact us to arrange payment.';
     }
-    msg = Utils.appendLookbookLink(
-      msg,
-      Auth.state.boutique.lookbook_url || Auth.state.boutique.lookbook_link
+    const activeLookbook = this.cache.activeLookbooks.find(
+      lookbook => lookbook.is_active === true && lookbook.slug
     );
+    const lookbookUrl = activeLookbook
+      ? `${window.location.origin}${window.location.pathname.replace(/[^/]*$/, '')}lookbook.html?slug=${encodeURIComponent(activeLookbook.slug)}`
+      : '';
+    msg = Utils.appendLookbookLink(msg, lookbookUrl);
 
     const whatsappWindow = Utils.openWhatsApp(phone, msg);
     try {
