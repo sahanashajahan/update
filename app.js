@@ -717,7 +717,7 @@ const App = {
                 </td>
               </tr>
               ${filteredItems.map(item => {
-                const parentOrder = this.cache.orders.find(o => o.id === item.order_id);
+                const parentOrder = this.cache.orders.find(o => o?.id === item?.order_id);
                 const cust = item.orders?.customers;
                 const searchPhones = [cust?.phone, cust?.whatsapp_number]
                   .filter(Boolean)
@@ -796,7 +796,7 @@ const App = {
   },
 
   whatsAppReminderAction(item) {
-    const customer = item.orders?.customers;
+    const customer = item?.orders?.customers;
     const whatsappPhone = customer?.whatsapp_number;
     const phone = Utils.cleanPhoneForWhatsApp(whatsappPhone)
       ? whatsappPhone
@@ -805,7 +805,7 @@ const App = {
       return '<span class="text-xs text-muted">No valid 10-digit customer phone number.</span>';
     }
 
-    return `<button class="btn btn-whatsapp btn-sm" onclick="App.sendItemWhatsApp('${item.id}')">💬 WhatsApp</button>`;
+    return `<button class="btn btn-whatsapp btn-sm" onclick="App.sendItemWhatsApp('${item?.id}')">💬 WhatsApp</button>`;
   },
 
   openOrderModal() {
@@ -984,15 +984,16 @@ const App = {
       return Utils.toast('No valid 10-digit customer phone number is available. Update the customer phone or WhatsApp number.', 'error');
     }
 
-    const bName = Auth.state.boutique.name;
+    const boutique = Auth.state.boutique;
+    const bName = boutique?.name || 'Boutique';
     const custName = customer?.full_name || 'Customer';
     const ordNo = item.orders?.order_number || '—';
     const due = item.delivery_date ? Utils.formatDate(item.delivery_date) : 'to be confirmed';
-    const parentOrder = this.cache.orders.find(order => order.id === item.order_id);
+    const parentOrder = this.cache.orders.find(order => order?.id === item?.order_id);
     const pendingBalance = Auth.can('can_view_payments')
       ? Number(parentOrder?.balance_amount || 0)
       : 0;
-    const sym = Auth.state.boutique?.currency_symbol || '₹';
+    const sym = boutique?.currency_symbol || '₹';
     const garment = [item.design_name, item.dress_type].filter(Boolean).join(' — ') || 'garment';
     const quantity = Number(item.quantity) || 1;
 
@@ -1015,7 +1016,7 @@ const App = {
     const whatsappWindow = Utils.openWhatsApp(phone, msg);
     try {
       const { data, error } = await sb.rpc('consume_whatsapp_reminder', {
-        target_boutique_id: Auth.state.boutique.id
+        target_boutique_id: boutique?.id
       });
       if (error) throw error;
 
