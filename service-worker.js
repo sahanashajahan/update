@@ -1,4 +1,4 @@
-const CACHE_NAME = 'stitchora-shell-v2';
+const CACHE_NAME = 'stitchora-shell-v3';
 const CORE_ASSETS = [
   './index.html',
   './manifest.json',
@@ -8,8 +8,8 @@ const CORE_ASSETS = [
   './auth.js',
   './app.js',
   './lookbook-admin.js',
-  './icons/icon-192.png',
-  './icons/icon-512.png'
+  './icon1.png',
+  './icon2.png'
 ];
 
 self.addEventListener('install', event => {

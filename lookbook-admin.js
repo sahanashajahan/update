@@ -75,8 +75,17 @@ const LookbookAdmin = {
       sb.from('lookbook_items').select('*').eq('boutique_id', bId).order('sort_order', { ascending: true })
     ]);
 
+    const failedResult = [lbRes, itemRes].find(result => result.error);
+    if (failedResult) throw failedResult.error;
+
     this.lookbooks = lbRes.data || [];
     this.lookbookItems = itemRes.data || [];
+  },
+
+  requireLookbookPermission() {
+    if (Auth.can('can_manage_lookbooks')) return true;
+    Utils.toast('You do not have permission to manage lookbooks.', 'error');
+    return false;
   },
 
   // ==========================================================================
@@ -87,8 +96,9 @@ const LookbookAdmin = {
     const sub = Auth.getSubscriptionSummary();
     const sym = Auth.state.boutique?.currency_symbol || '₹';
     const activeCount = this.lookbooks.filter(l => l.is_active).length;
+    const canManageLookbooks = Auth.can('can_manage_lookbooks');
 
-    document.getElementById('topbar-actions').innerHTML = Auth.can('can_manage_lookbooks')
+    document.getElementById('topbar-actions').innerHTML = canManageLookbooks
       ? `<button class="btn btn-primary btn-sm" onclick="LookbookAdmin.openCreateLookbookModal()">+ Create Lookbook</button>`
       : '';
 
@@ -129,9 +139,9 @@ const LookbookAdmin = {
               </div>
 
               <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
-                <button class="btn btn-primary btn-sm" onclick="LookbookAdmin.openAddItemModal('${lb.id}')">+ Add Design</button>
+                ${canManageLookbooks ? `<button class="btn btn-primary btn-sm" onclick="LookbookAdmin.openAddItemModal('${lb.id}')">+ Add Design</button>` : ''}
                 <button class="btn btn-secondary btn-sm" onclick="LookbookAdmin.copyShareLink('${shareUrl}')">🔗 Copy Public Link</button>
-                <button class="btn btn-secondary btn-sm" onclick="LookbookAdmin.togglePrices('${lb.id}', ${!lb.show_prices})">${lb.show_prices ? 'Hide Prices' : 'Show Prices'}</button>
+                ${canManageLookbooks ? `<button class="btn btn-secondary btn-sm" onclick="LookbookAdmin.togglePrices('${lb.id}', ${!lb.show_prices})">${lb.show_prices ? 'Hide Prices' : 'Show Prices'}</button>` : ''}
               </div>
 
               ${items.length > 0 ? `
@@ -141,10 +151,12 @@ const LookbookAdmin = {
                       <img src="${App.esc(it.image_url)}" alt="${App.esc(it.design_name)}" style="width:100%; height:84px; object-fit:cover; border-radius:6px; margin-bottom:4px;" />
                       <div class="text-xs" style="font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${App.esc(it.design_name)}</div>
                       ${lb.show_prices && it.price != null ? `<div class="text-xs text-muted">${Utils.formatCurrency(it.price, sym)}</div>` : ''}
-                      <div style="display:flex; gap:4px; margin-top:6px;">
-                        <button class="btn btn-secondary btn-sm" style="flex:1; padding:4px 6px;" onclick="LookbookAdmin.openEditItemModal('${it.id}')">Edit</button>
-                        <button class="btn btn-danger btn-sm" style="flex:1; padding:4px 6px;" onclick="LookbookAdmin.deleteLookbookItem('${it.id}')">Delete</button>
-                      </div>
+                      ${canManageLookbooks ? `
+                        <div style="display:flex; gap:4px; margin-top:6px;">
+                          <button class="btn btn-secondary btn-sm" style="flex:1; padding:4px 6px;" onclick="LookbookAdmin.openEditItemModal('${it.id}')">Edit</button>
+                          <button class="btn btn-danger btn-sm" style="flex:1; padding:4px 6px;" onclick="LookbookAdmin.deleteLookbookItem('${it.id}')">Delete</button>
+                        </div>
+                      ` : ''}
                     </div>
                   `).join('')}
                 </div>
@@ -193,6 +205,7 @@ const LookbookAdmin = {
   },
 
   openCreateLookbookModal() {
+    if (!this.requireLookbookPermission()) return;
     App.openModal('Create Digital Lookbook', `
       <form onsubmit="LookbookAdmin.createLookbook(event)">
         <div class="form-group">
@@ -216,6 +229,7 @@ const LookbookAdmin = {
 
   async createLookbook(e) {
     e.preventDefault();
+    if (!this.requireLookbookPermission()) return;
     const btn = e.submitter || e.target.querySelector('button[type="submit"]');
     Utils.setButtonLoading(btn, true, 'Creating lookbook...');
     try {
@@ -233,7 +247,7 @@ const LookbookAdmin = {
       if (error) throw error;
       Utils.toast('Lookbook created!', 'success');
       App.closeModal();
-      this.renderLookbooksView();
+      await this.renderLookbooksView();
     } catch (err) {
       Utils.toast(err.message, 'error');
     } finally {
@@ -242,17 +256,19 @@ const LookbookAdmin = {
   },
 
   async togglePrices(lookbookId, showPrices) {
+    if (!this.requireLookbookPermission()) return;
     try {
       const { error } = await sb.from('lookbooks').update({ show_prices: showPrices }).eq('id', lookbookId);
       if (error) throw error;
       Utils.toast(showPrices ? 'Prices visible on public link' : 'Prices hidden on public link', 'success');
-      this.renderLookbooksView();
+      await this.renderLookbooksView();
     } catch (err) {
       Utils.toast(err.message, 'error');
     }
   },
 
   openAddItemModal(lookbookId) {
+    if (!this.requireLookbookPermission()) return;
     App.openModal('Add Design to Lookbook', `
       <form onsubmit="LookbookAdmin.addLookbookItem(event, '${lookbookId}')">
         <div class="form-group">
@@ -278,6 +294,7 @@ const LookbookAdmin = {
 
   async addLookbookItem(e, lookbookId) {
     e.preventDefault();
+    if (!this.requireLookbookPermission()) return;
     const btn = document.getElementById('lbi-submit-btn');
     Utils.setButtonLoading(btn, true, 'Adding design...');
     try {
@@ -305,7 +322,7 @@ const LookbookAdmin = {
 
       Utils.toast('Design added to lookbook!', 'success');
       App.closeModal();
-      this.renderLookbooksView();
+      await this.renderLookbooksView();
     } catch (err) {
       Utils.toast(err.message, 'error');
     } finally {
@@ -314,6 +331,7 @@ const LookbookAdmin = {
   },
 
   openEditItemModal(itemId) {
+    if (!this.requireLookbookPermission()) return;
     const item = this.lookbookItems.find(i => i.id === itemId);
     if (!item) {
       Utils.toast('Design not found. Refresh the lookbook and try again.', 'error');
@@ -349,6 +367,7 @@ const LookbookAdmin = {
 
   async updateLookbookItem(e, itemId) {
     e.preventDefault();
+    if (!this.requireLookbookPermission()) return;
     const btn = document.getElementById('lbi-edit-submit-btn');
     Utils.setButtonLoading(btn, true, 'Saving design...');
     let uploadedPath = null;
@@ -404,6 +423,7 @@ const LookbookAdmin = {
   },
 
   async deleteLookbookItem(itemId) {
+    if (!this.requireLookbookPermission()) return;
     if (!window.confirm('Delete this design?')) return;
     try {
       const bId = Auth.state.boutique.id;
@@ -542,6 +562,10 @@ const LookbookAdmin = {
 
   async updateBoutiqueProfile(e) {
     e.preventDefault();
+    if (Auth.state.member?.role !== 'owner' && !Auth.state.profile?.is_super_admin) {
+      Utils.toast('Only the boutique owner can update the boutique profile.', 'error');
+      return;
+    }
     const btn = e.submitter || e.target.querySelector('button[type="submit"]');
     Utils.setButtonLoading(btn, true, 'Saving profile...');
     try {
@@ -914,6 +938,10 @@ const LookbookAdmin = {
   },
 
   openManageSubModal(boutiqueId) {
+    if (!Auth.state.profile?.is_super_admin) {
+      Utils.toast('Super Admin access required.', 'error');
+      return;
+    }
     const rec = this.adminSubscriptions.find(s => s.boutique_id === boutiqueId);
     const nextMonth = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
 
@@ -959,6 +987,10 @@ const LookbookAdmin = {
 
   async saveSubscriptionUpdate(e, boutiqueId) {
     e.preventDefault();
+    if (!Auth.state.profile?.is_super_admin) {
+      Utils.toast('Super Admin access required.', 'error');
+      return;
+    }
     const btn = e.submitter || e.target.querySelector('button[type="submit"]');
     Utils.setButtonLoading(btn, true, 'Updating subscription...');
     try {
@@ -979,7 +1011,7 @@ const LookbookAdmin = {
       if (error) throw error;
       Utils.toast('Subscription updated!', 'success');
       App.closeModal();
-      this.renderSuperAdminView();
+      await this.renderSuperAdminView();
     } catch (err) {
       Utils.toast(err.message, 'error');
     } finally {
@@ -988,6 +1020,10 @@ const LookbookAdmin = {
   },
 
   openAddAddonModal(boutiqueId) {
+    if (!Auth.state.profile?.is_super_admin) {
+      Utils.toast('Super Admin access required.', 'error');
+      return;
+    }
     const nextMonth = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
     App.openModal('Activate Lookbook Extension Pack (+10 Items)', `
       <form onsubmit="LookbookAdmin.saveAddon(event, '${boutiqueId}')">
@@ -1006,6 +1042,10 @@ const LookbookAdmin = {
 
   async saveAddon(e, boutiqueId) {
     e.preventDefault();
+    if (!Auth.state.profile?.is_super_admin) {
+      Utils.toast('Super Admin access required.', 'error');
+      return;
+    }
     const btn = e.submitter || e.target.querySelector('button[type="submit"]');
     Utils.setButtonLoading(btn, true, 'Activating pack...');
     try {

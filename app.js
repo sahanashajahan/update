@@ -25,16 +25,35 @@ const App = {
     activeLookbooks: []
   },
 
-  async init() {
-    const contentArea = document.getElementById('content-area');
-    this.responsiveTableObserver = new MutationObserver(() => this.applyResponsiveTableLabels(contentArea));
-    this.responsiveTableObserver.observe(contentArea, { childList: true, subtree: true });
+  clearCache() {
+    this.cache = {
+      customers: [],
+      measurements: [],
+      orders: [],
+      orderItems: [],
+      payments: [],
+      members: [],
+      activeLookbooks: []
+    };
+  },
 
-    const state = await Auth.init();
-    if (!state.user) {
+  async init() {
+    try {
+      const contentArea = document.getElementById('content-area');
+      this.responsiveTableObserver = new MutationObserver(() => this.applyResponsiveTableLabels(contentArea));
+      this.responsiveTableObserver.observe(contentArea, { childList: true, subtree: true });
+
+      const state = await Auth.init();
+      if (!state.user) {
+        this.showAuthScreen();
+      } else {
+        this.routeAfterAuth();
+      }
+    } catch (error) {
+      console.error('Application initialization failed:', error);
+      this.clearCache();
       this.showAuthScreen();
-    } else {
-      this.routeAfterAuth();
+      Utils.toast('Could not load your workspace. Please refresh and try again.', 'error');
     }
   },
 
@@ -224,25 +243,37 @@ const App = {
     document.getElementById('page-title').textContent = titles[route] || 'Stitchora';
     document.getElementById('topbar-actions').innerHTML = '';
 
-    await this.loadBoutiqueData();
+    try {
+      await this.loadBoutiqueData();
 
-    if (route === 'dashboard') return this.renderDashboard();
-    if (route === 'customers') return this.renderCustomersView();
-    if (route === 'orders') return this.renderOrdersView();
-    if (route === 'payments') return this.renderPaymentsView();
-    if (route === 'lookbooks') return LookbookAdmin.renderLookbooksView();
-    if (route === 'subscription') return LookbookAdmin.renderSubscriptionView();
-    if (route === 'admin') return LookbookAdmin.renderSuperAdminView();
+      if (route === 'dashboard') return this.renderDashboard();
+      if (route === 'customers') return this.renderCustomersView();
+      if (route === 'orders') return this.renderOrdersView();
+      if (route === 'payments') return this.renderPaymentsView();
+      if (route === 'lookbooks') return await LookbookAdmin.renderLookbooksView();
+      if (route === 'subscription') return LookbookAdmin.renderSubscriptionView();
+      if (route === 'admin') return await LookbookAdmin.renderSuperAdminView();
+    } catch (error) {
+      console.error(`Could not load the ${route} view:`, error);
+      document.getElementById('content-area').innerHTML = `
+        <div class="card"><p class="text-muted">This section could not be loaded. Please try again.</p></div>
+      `;
+      Utils.toast(error?.message || 'Could not load workspace data. Please try again.', 'error');
+    }
   },
 
   async loadBoutiqueData() {
     const bId = Auth.state.boutique?.id;
     if (!bId) return;
 
+    const canReadPaymentAmounts = Auth.can('can_view_payments') || Auth.can('can_record_payments');
+    const orderColumns = canReadPaymentAmounts
+      ? 'id, boutique_id, customer_id, order_number, total_amount, paid_amount, balance_amount, notes, created_at, created_by'
+      : 'id, boutique_id, customer_id, order_number, notes, created_at, created_by';
     const [custRes, measRes, ordRes, itemRes, payRes, memRes, lookbookRes] = await Promise.all([
       sb.from('customers').select('*').eq('boutique_id', bId).order('created_at', { ascending: false }),
       sb.from('customer_measurements').select('*').eq('boutique_id', bId).order('created_at', { ascending: false }),
-      sb.from('orders').select('*, customers(full_name, phone, whatsapp_number)').eq('boutique_id', bId).order('created_at', { ascending: false }),
+      sb.from('orders').select(`${orderColumns}, customers(full_name, phone, whatsapp_number)`).eq('boutique_id', bId).order('created_at', { ascending: false }),
       sb.from('order_items').select('*, orders(order_number, customer_id, customers(full_name, phone, whatsapp_number))').eq('boutique_id', bId).order('delivery_date', { ascending: true }),
       Auth.can('can_view_payments')
         ? sb.from('order_payments').select('*, orders(order_number, customers(full_name, phone, whatsapp_number))').eq('boutique_id', bId).order('payment_date', { ascending: false })
@@ -251,14 +282,23 @@ const App = {
       sb.from('lookbooks').select('slug, is_active').eq('boutique_id', bId).eq('is_active', true).order('created_at', { ascending: false }).limit(1)
     ]);
 
+    const failedResult = [custRes, measRes, ordRes, itemRes, payRes, memRes]
+      .find(result => result.error);
+    if (failedResult) throw failedResult.error;
+
     this.cache.customers = custRes.data || [];
     this.cache.measurements = measRes.data || [];
     this.cache.orders = ordRes.data || [];
     this.cache.orderItems = itemRes.data || [];
     this.cache.payments = payRes.data || [];
     this.cache.members = memRes.data || [];
-    if (lookbookRes.error) console.error('Active lookbook load failed:', lookbookRes.error);
-    this.cache.activeLookbooks = lookbookRes.data || [];
+    if (lookbookRes.error) {
+      console.error('Active lookbook load failed:', lookbookRes.error);
+      this.cache.activeLookbooks = [];
+      Utils.toast('Could not load an active lookbook link for WhatsApp reminders.', 'error');
+    } else {
+      this.cache.activeLookbooks = lookbookRes.data || [];
+    }
   },
 
   // ==========================================================================
@@ -961,7 +1001,7 @@ const App = {
       msg = `Hello ${custName}, good news from ${bName}! Your ${garment} (Qty: ${quantity}) for order ${ordNo} is ready for delivery. The scheduled delivery date is ${due}. Please visit us at your convenience.`;
     }
     if (pendingBalance > 0) {
-      msg += ` There is a pending balance of ${Utils.formatCurrency(pendingBalance, sym)}.`;
+      msg += ` There is a pending balance of ${Utils.formatCurrencyText(pendingBalance, sym)}.`;
       msg += ' Please contact us to arrange payment.';
     }
     const activeLookbook = this.cache.activeLookbooks.find(
@@ -1076,6 +1116,10 @@ const App = {
   },
 
   openPaymentModal(orderId) {
+    if (!Auth.can('can_record_payments')) {
+      Utils.toast('You do not have permission to record payments.', 'error');
+      return;
+    }
     const order = this.cache.orders.find(o => o.id === orderId);
     if (!order || Number(order.balance_amount || 0) <= 0) {
       Utils.toast('This order has no pending balance to collect.', 'info');
@@ -1092,8 +1136,8 @@ const App = {
       <form onsubmit="App.recordPayment(event, '${orderId}')">
         <div class="grid-2">
           <div class="form-group">
-            <label class="form-label">Amount (${sym}) *</label>
-            <input type="number" step="0.01" min="0.01" id="pay-amount" class="form-control" required />
+            <label class="form-label">Amount (${this.esc(sym)}) *</label>
+            <input type="number" step="0.01" min="0.01" max="${Number(order.balance_amount)}" id="pay-amount" class="form-control" required />
           </div>
           <div class="form-group">
             <label class="form-label">Payment Mode *</label>
@@ -1125,13 +1169,25 @@ const App = {
 
   async recordPayment(e, orderId) {
     e.preventDefault();
+    if (!Auth.can('can_record_payments')) {
+      Utils.toast('You do not have permission to record payments.', 'error');
+      return;
+    }
+    const order = this.cache.orders.find(item => item.id === orderId);
+    const amountInput = document.getElementById('pay-amount');
+    const amount = Number(amountInput?.value);
+    const balance = Number(order?.balance_amount);
+    if (!order || !Number.isFinite(amount) || amount <= 0 || !Number.isFinite(balance) || amount > balance) {
+      Utils.toast('Enter a valid payment amount no greater than the current balance.', 'error');
+      return;
+    }
     const btn = e.submitter || e.target.querySelector('button[type="submit"]');
     Utils.setButtonLoading(btn, true, 'Recording payment...');
     try {
       const { error } = await sb.from('order_payments').insert([{
         boutique_id: Auth.state.boutique.id,
         order_id: orderId,
-        amount: Number(document.getElementById('pay-amount').value),
+        amount,
         payment_mode: document.getElementById('pay-mode').value,
         payment_date: document.getElementById('pay-date').value,
         reference_number: document.getElementById('pay-ref').value.trim() || null,

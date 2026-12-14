@@ -15,25 +15,40 @@ const Auth = {
   },
 
   async init() {
-    const { data: { session }, error } = await sb.auth.getSession();
-    if (error) {
-      console.error('Session check error:', error);
-    }
-    this.state.user = session?.user || null;
+    const { data, error } = await sb.auth.getSession();
+    if (error) throw error;
+    this.state.user = data?.session?.user || null;
 
     if (this.state.user) {
       await this.loadWorkspaceContext();
     }
 
-    sb.auth.onAuthStateChange(async (_event, session) => {
-      this.state.user = session?.user || null;
-      if (this.state.user) {
-        await this.loadWorkspaceContext();
-        App.routeAfterAuth();
-      } else {
+    sb.auth.onAuthStateChange((_event, session) => {
+      const nextUser = session?.user || null;
+      if (!nextUser) {
         this.resetState();
+        App.clearCache();
         App.showAuthScreen();
+        return;
       }
+
+      const userChanged = this.state.user?.id !== nextUser.id;
+      this.state.user = nextUser;
+      if (userChanged) {
+        this.clearWorkspaceContext();
+        App.clearCache();
+      }
+
+      Promise.resolve()
+        .then(() => this.loadWorkspaceContext())
+        .then(() => App.routeAfterAuth())
+        .catch(error => {
+          console.error('Workspace load failed after auth state change:', error);
+          this.clearWorkspaceContext();
+          App.clearCache();
+          App.showAuthScreen();
+          Utils.toast('Could not load your workspace. Please refresh and try again.', 'error');
+        });
     });
 
     return this.state;
@@ -50,6 +65,16 @@ const Auth = {
       addons: [],
       usage: null
     };
+  },
+
+  clearWorkspaceContext() {
+    this.state.profile = null;
+    this.state.boutique = null;
+    this.state.member = null;
+    this.state.permissions = null;
+    this.state.subscription = null;
+    this.state.addons = [];
+    this.state.usage = null;
   },
 
   async signUp(fullName, email, password, phone) {
@@ -71,12 +96,18 @@ const Auth = {
   },
 
   async signOut() {
-    const { error } = await sb.auth.signOut();
-    if (error) throw error;
+    try {
+      const { error } = await sb.auth.signOut();
+      if (error) throw error;
+    } catch (error) {
+      console.error('Sign-out failed:', error);
+      Utils.toast('Could not sign out. Please try again.', 'error');
+    }
   },
 
   async loadWorkspaceContext() {
     if (!this.state.user) return;
+    this.clearWorkspaceContext();
 
     // 1. Load Profile
     const { data: profile, error: profErr } = await sb
@@ -85,10 +116,7 @@ const Auth = {
       .eq('id', this.state.user.id)
       .single();
 
-    if (profErr) {
-      console.error('Profile load error:', profErr);
-    }
-    this.state.profile = profile || null;
+    if (profErr) throw profErr;
 
     // 2. Find Boutique Membership (Owner or Staff)
     const { data: members, error: memErr } = await sb
@@ -98,11 +126,10 @@ const Auth = {
       .eq('is_active', true)
       .limit(1);
 
-    if (memErr) {
-      console.error('Membership load error:', memErr);
-    }
+    if (memErr) throw memErr;
 
     const activeMember = members && members.length > 0 ? members[0] : null;
+    this.state.profile = profile || null;
     this.state.member = activeMember;
     this.state.boutique = activeMember?.boutiques || null;
 
@@ -113,10 +140,13 @@ const Auth = {
 
       const [permRes, subRes, addonRes, usageRes] = await Promise.all([
         sb.from('staff_permissions').select('*').eq('member_id', activeMember.id).maybeSingle(),
-        sb.from('subscriptions').select('*').eq('boutique_id', bId).maybeSingle(),
-        sb.from('subscription_addons').select('*').eq('boutique_id', bId).eq('is_active', true),
+        sb.from('subscriptions').select('plan, status, trial_ends_at, current_period_end').eq('boutique_id', bId).maybeSingle(),
+        sb.from('subscription_addons').select('extra_lookbook_items, expires_at, is_active').eq('boutique_id', bId).eq('is_active', true),
         sb.from('monthly_usage_logs').select('*').eq('boutique_id', bId).eq('usage_month', currentMonth).maybeSingle()
       ]);
+
+      const failedResult = [permRes, subRes, addonRes, usageRes].find(result => result.error);
+      if (failedResult) throw failedResult.error;
 
       this.state.permissions = permRes.data || null;
       this.state.subscription = subRes.data || null;

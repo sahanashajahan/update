@@ -22,6 +22,13 @@
   <script src="./utils.js"></script>
   <script>
     (async function loadPublicLookbook() {
+      const publicSb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+          detectSessionInUrl: false
+        }
+      });
       const params = new URLSearchParams(window.location.search);
       const slug = params.get('slug');
       const headerEl = document.getElementById('lb-header');
@@ -32,9 +39,9 @@
         return;
       }
 
-      const { data: lb, error } = await sb
+      const { data: lb, error } = await publicSb
         .from('lookbooks')
-        .select('*')
+        .select('id, boutique_id, title, description, slug, show_prices, is_active')
         .eq('slug', slug)
         .eq('is_active', true)
         .maybeSingle();
@@ -52,7 +59,7 @@
 
       let b = {};
       if (lb.boutique_id) {
-        const { data: boutique, error: boutiqueError } = await sb
+        const { data: boutique, error: boutiqueError } = await publicSb
           .from('boutiques')
           .select('name, whatsapp_number, phone, city, currency_symbol')
           .eq('id', lb.boutique_id)
@@ -92,9 +99,9 @@
         </div>
       `;
 
-      const { data: items, error: itemsError } = await sb
+      const { data: items, error: itemsError } = await publicSb
         .from('lookbook_items')
-        .select('*')
+        .select('id, lookbook_id, design_name, description, image_url, price, sort_order')
         .eq('lookbook_id', lb.id)
         .order('sort_order', { ascending: true });
 

@@ -5,7 +5,21 @@
 const Utils = {
   formatCurrency(amount, symbol = '₹') {
     const num = Number(amount || 0);
-    return `${symbol}${num.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+    return `${this.escapeHtml(symbol)}${num.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+  },
+
+  formatCurrencyText(amount, symbol = '₹') {
+    const num = Number(amount || 0);
+    return `${String(symbol ?? '')}${num.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+  },
+
+  escapeHtml(value) {
+    return String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   },
 
   formatDate(dateStr) {
