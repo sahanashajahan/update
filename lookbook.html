@@ -117,8 +117,11 @@
       }
 
       gridEl.innerHTML = items.map(it => {
+        const displayedPrice = lb.show_prices && it.price != null
+          ? Utils.formatCurrency(it.price, sym)
+          : '';
         const waText = Utils.appendLookbookLink(
-          `Hi ${b.name || ''}, I'm interested in "${it.design_name}" from "${lb.title}".`,
+          `Hi, I want to know more about this product: "${it.design_name}"${displayedPrice ? ` (Price: ${displayedPrice})` : ''}.`,
           lookbookUrl
         );
         return `
@@ -132,8 +135,8 @@
               ${it.description ? `<p class="text-muted text-sm" style="margin-top:6px;">${AppEsc(it.description)}</p>` : ''}
             </div>
             ${cleanContactPhone ? `
-              <button type="button" class="btn btn-secondary btn-sm" style="margin-top:14px; width:100%;" data-phone="${cleanContactPhone}" data-message="${AppEsc(waText)}" onclick="Utils.handleWhatsAppButton(this)">
-                Ask About This Design
+              <button type="button" class="btn btn-whatsapp btn-sm" style="margin-top:14px; width:100%;" data-phone="${cleanContactPhone}" data-message="${AppEsc(waText)}" onclick="Utils.handleWhatsAppButton(this)">
+                Enquire on WhatsApp
               </button>
             ` : '<p class="text-muted text-xs" style="margin-top:14px;">No valid 10-digit boutique phone number is available for WhatsApp.</p>'}
           </div>
