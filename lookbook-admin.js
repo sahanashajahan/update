@@ -944,6 +944,7 @@ const LookbookAdmin = {
     }
     const rec = this.adminSubscriptions.find(s => s.boutique_id === boutiqueId);
     const nextMonth = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+    const endDate = rec?.status === 'trialing' ? rec?.trial_ends_at : rec?.current_period_end;
 
     App.openModal(`Manage Subscription — ${rec?.boutiques?.name || ''}`, `
       <form onsubmit="LookbookAdmin.saveSubscriptionUpdate(event, '${boutiqueId}')">
@@ -969,7 +970,7 @@ const LookbookAdmin = {
         <div class="grid-2">
           <div class="form-group">
             <label class="form-label">Period End Date</label>
-            <input type="date" id="adm-end" class="form-control" value="${(rec?.current_period_end || nextMonth).slice(0, 10)}" />
+            <input type="date" id="adm-end" class="form-control" value="${(endDate || nextMonth).slice(0, 10)}" />
           </div>
           <div class="form-group">
             <label class="form-label">Payment Ref (UTR / Mode)</label>
@@ -997,18 +998,36 @@ const LookbookAdmin = {
       const plan = document.getElementById('adm-plan').value;
       const status = document.getElementById('adm-status').value;
       const endDate = document.getElementById('adm-end').value;
-
-      const { error } = await sb.from('subscriptions').update({
+      const endTimestamp = endDate ? new Date(endDate + 'T23:59:59Z').toISOString() : null;
+      const update = {
         plan,
         status,
-        current_period_start: new Date().toISOString(),
-        current_period_end: endDate ? new Date(endDate + 'T23:59:59Z').toISOString() : null,
         payment_reference: document.getElementById('adm-ref').value.trim() || null,
         admin_notes: document.getElementById('adm-notes').value.trim() || null,
         updated_by: Auth.state.user.id
-      }).eq('boutique_id', boutiqueId);
+      };
+
+      if (status === 'trialing') {
+        update.trial_ends_at = endTimestamp;
+      } else {
+        update.current_period_start = new Date().toISOString();
+        update.current_period_end = endTimestamp;
+      }
+
+      const { data, error } = await sb.from('subscriptions')
+        .update(update)
+        .eq('boutique_id', boutiqueId)
+        .select('boutique_id, plan, status, trial_ends_at, current_period_end')
+        .maybeSingle();
 
       if (error) throw error;
+      if (!data) throw new Error('No subscription was updated for this boutique.');
+
+      if (Auth.state.boutique?.id === boutiqueId) {
+        Auth.state.subscription = data;
+        App.renderShellChrome();
+      }
+
       Utils.toast('Subscription updated!', 'success');
       App.closeModal();
       await this.renderSuperAdminView();
